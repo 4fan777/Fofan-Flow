@@ -134,6 +134,8 @@
   $('#continue-plan').onclick=openPaymentSheet;
   $$('[data-payment-provider]').forEach(button=>button.onclick=()=>createCheckout(button.dataset.paymentProvider));
   $('#payment-cancel').onclick=()=>{if(!paymentBusy)$('#payment-sheet').close()};
+  $('#payment-sheet').addEventListener('cancel',event=>{if(paymentBusy)event.preventDefault()});
+  $('#payment-sheet').addEventListener('close',()=>{if(!paymentBusy)resetPaymentSheet()});
   function launchScreen(){
     const query=new URLSearchParams(location.search),hash=new URLSearchParams(location.hash.slice(1));
     const values=[query.get('tab'),query.get('screen'),query.get('route'),query.get('startapp'),query.get('start_param'),query.get('tgWebAppStartParam'),hash.get('tab'),hash.get('tgWebAppStartParam'),tg?.initDataUnsafe?.start_param,new URLSearchParams(tg?.initData||'').get('start_param'),location.hash.slice(1)];
