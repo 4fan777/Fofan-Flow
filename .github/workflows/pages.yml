@@ -2,7 +2,7 @@ name: Deploy Mini App to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['miniapp/**', '.github/workflows/pages.yml']
+    paths: ['miniapp/**', 'tests/payment-checkout-regression.cjs', 'tests/payment-handoff.test.mjs', 'tests/pricing.test.mjs', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +12,23 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  verify-checkout:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check Mini App checkout before publishing
+        run: |
+          node --check miniapp/app.js
+          node --test tests/payment-checkout-regression.cjs tests/payment-handoff.test.mjs tests/pricing.test.mjs
   deploy:
+    needs: verify-checkout
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
