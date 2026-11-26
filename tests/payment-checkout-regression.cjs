@@ -40,10 +40,10 @@ test('Mini App opens Platega, offers the manual link, and reopens for Crypto Bot
 
 test('Only known HTTPS checkout hosts open for Platega',()=>{
  const {paymentUrl}=setup().context;
- for(const host of ['payplatega.com','payment.platega.io','pay.platega.io','app.platega.io']){
+ for(const host of ['payment.platega.com','payplatega.com','payment.platega.io','pay.platega.io','app.platega.io']){
   const url=`https://${host}/?id=fixture`;assert.equal(paymentUrl(url,'platega'),url);
  }
- for(const url of ['https://payplatega.com.invalid/','http://payplatega.com/','https://payplatega.com:8080/','https://user@payplatega.com/','https://t.me/CryptoBot']){
+ for(const url of ['https://payment.platega.com.invalid/','http://payment.platega.com/','https://payment.platega.com:8080/','https://user@payment.platega.com/','https://t.me/CryptoBot']){
   assert.equal(paymentUrl(url,'platega'),'');
  }
  assert.equal(paymentUrl('https://payplatega.com/','crypto_pay'),'');
