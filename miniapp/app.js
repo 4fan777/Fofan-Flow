@@ -16,6 +16,34 @@
   function nav(name){$$('.screen').forEach(x=>x.classList.toggle('active',x.id===`screen-${name}`));$$('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===name));window.scrollTo({top:0,behavior:'smooth'});tg?.HapticFeedback?.selectionChanged()}
   function renderTelegramAvatar(){const image=$('#telegram-avatar');const photoUrl=String(tg?.initDataUnsafe?.user?.photo_url||'').trim();if(!image||!photoUrl.startsWith('https://'))return;image.onload=()=>{image.hidden=false};image.onerror=()=>{image.hidden=true;image.removeAttribute('src')};image.src=photoUrl}
   function money(n){return new Intl.NumberFormat(state.lang==='ru'?'ru-RU':'en-US').format(n)+' ₽'}
+  let sale=null,saleTimer=null,saleValidUntil=0,saleVersion=-Infinity,refreshingSale=false;
+  function displayQuote(){
+    const normal=globalThis.FM_QUOTE(state.plan,state.months);
+    const total=performance.now()<saleValidUntil?sale?.prices?.[state.plan]?.[state.months]:undefined;
+    return (state.plan==='basic'||state.plan==='pro')&&Number.isSafeInteger(total)&&total>0&&total<normal?.total
+      ? {...normal,total,monthly:Math.round(total/state.months),regularTotal:normal.total}
+      : normal;
+  }
+  function applySale(data){
+    if(!Number.isFinite(data.now)||data.now<saleVersion)return;
+    saleVersion=data.now;
+    sale=data.sale?.percent===30?data.sale:null;
+    const remaining=sale?Math.max(0,(Number(sale.ends_at)-data.now)*1000):0;
+    clearTimeout(saleTimer);
+    saleValidUntil=performance.now()+remaining;
+    if(remaining>0&&remaining<345600000)saleTimer=setTimeout(renderPlans,remaining+5);
+    renderPlans();
+  }
+  async function refreshSale(){
+    if(!tg?.initData||refreshingSale)return;
+    refreshingSale=true;
+    try{
+      const response=await fetch(cfg.apiUrl.replace(/\/$/,'')+'/v1/payments/create',{method:'POST',
+        headers:{'content-type':'application/json','x-telegram-init-data':tg.initData},
+        body:JSON.stringify({quote_only:true}),signal:AbortSignal.timeout(8000)});
+      if(response.ok)applySale(await response.json());
+    }catch{}finally{refreshingSale=false}
+  }
   function demo(){return {user:{first_name:'Wade',username:'4fan777',referrals:0,referral_link:'https://t.me/'+(cfg.botUsername||'bot')+'?start=ref_demo'},subscription:null,usage:{used:0,limit:0,percent:0,cycle_ends_at:null},activity:{launches_7d:0},app:{version:cfg.appVersion||'5.0.2',windows_url:cfg.windowsDownloadUrl||''},trial_available:true,plans:[{code:'basic',name:'Core',monthly_price:490,token_limit:350,devices:1,features:['Все функции WADEONIX','350 действий в неделю','1 устройство']},{code:'pro',name:'Pro',monthly_price:780,token_limit:350,devices:1,features:['Всё из Core','Premium Projects','Приоритетная поддержка']},{code:'unlimit',name:'Ultimate',monthly_price:1750,token_limit:-1,devices:2,features:['Всё из Pro','Безлимит действий','2 устройства','WADEONIX Essentials Pack']}],news:[{title:'WADEONIX Mini App',body:'Личный кабинет готовится к запуску.',published_at:new Date().toISOString()}]}}
   async function bootstrap(){
     const initData=tg?.initData||'';
@@ -29,7 +57,7 @@
     const lifetime=planConfig[state.plan].lifetime===true;
     if(lifetime)state.months=0;
     else if(!purchasableMonths.includes(state.months))state.months=1;
-    const plan=planConfig[state.plan],quote=globalThis.FM_QUOTE(state.plan,state.months);
+    const plan=planConfig[state.plan],quote=displayQuote();
     $('#screen-subs').dataset.plan=state.plan;
     $('#plan-name').textContent=plan.name;
     $('#plan-description').textContent=state.lang==='ru'?plan.description:plan.descriptionEn;
@@ -40,6 +68,10 @@
     $('#periods').style.display=lifetime?'none':'';
     $('#quote-monthly').textContent=lifetime?'':money(quote.monthly);
     $('#plan-total').textContent=money(quote.total);
+    $('#black-friday').hidden=!quote.regularTotal;
+    $('#regular-total').hidden=!quote.regularTotal;
+    $('#regular-total').textContent=quote.regularTotal?money(quote.regularTotal):'';
+    $('#payment-quote-total').textContent='К оплате: '+money(quote.total);
     $('#total-label').textContent=(lifetime?'Один платёж · Навсегда':state.months===12?'Год':state.months===3?'3 месяца':'1 месяц')+' · Итого';
     const saving=$('#plan-saving');saving.textContent=quote.saving?'Экономия '+money(quote.saving):'';saving.hidden=!quote.saving;
     const planKeys=Object.keys(planConfig),planTabs=$('#plan-tabs');planTabs.style.setProperty('--plan-index',String(planKeys.indexOf(state.plan)));
@@ -61,7 +93,7 @@
   function setPaymentState(text,busy,provider=''){paymentBusy=busy;const main=$('#continue-plan');main.disabled=busy;main.firstChild.textContent=text+' ';$$('[data-payment-provider]').forEach(button=>{button.disabled=busy;button.classList.toggle('loading',busy&&button.dataset.paymentProvider===provider)});$('#payment-cancel').disabled=busy;paymentStatus(text)}
   function reserveCheckoutWindow(){if(tg?.initData)return null;try{const popup=open('about:blank','wadeonix_checkout');if(!popup)return null;popup.document.title='WadeOnix · Оплата';popup.document.body.textContent='Создаем безопасную страницу оплаты...';popup.opener=null;return popup}catch{return null}}
   function openCheckout(url,provider,popup){const link=$('#payment-open');link.href=url;link.hidden=false;link.onclick=()=>{paymentStatus('Переходим к оплате...');tg?.HapticFeedback?.selectionChanged()};let sent=false;try{if(popup&&!popup.closed){popup.location.replace(url);sent=true}else if(provider==='crypto_pay'&&(url.startsWith('https://t.me/')||url.startsWith('https://telegram.me/'))&&tg?.openTelegramLink){tg.openTelegramLink(url);sent=true}else if(tg?.openLink){tg.openLink(url,{try_instant_view:false});sent=true}else{sent=Boolean(open(url,'_blank','noopener,noreferrer'))}}catch{}paymentBusy=false;$$('[data-payment-provider]').forEach(button=>button.classList.remove('loading'));$('#payment-cancel').disabled=false;paymentStatus(sent?'Если страница не открылась, нажмите кнопку ниже':'Нажмите кнопку ниже, чтобы открыть оплату',!sent);return sent}
-  async function createCheckout(provider){if(paymentBusy)return;const popup=reserveCheckoutWindow(),loading=provider==='platega'?'Создаем оплату...':'Создаем счет...',intent=`${provider}:${state.plan}:${state.months}`;checkoutRequests[intent]||=requestId();setPaymentState(loading,true,provider);const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);try{const response=await fetch(cfg.apiUrl.replace(/\/$/,'')+'/v1/payments/create',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':tg?.initData||''},body:JSON.stringify({provider,plan:state.plan,period:state.months,request_id:checkoutRequests[intent]}),signal:controller.signal});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||'Не удалось создать оплату');const url=paymentUrl(data.payment_url,provider);if(!url)throw new Error('Платежная ссылка недоступна');delete checkoutRequests[intent];setPaymentState('Переходим к оплате...',true,provider);try{sessionStorage.setItem('wadeonix_pending_order',String(data.order_id||''))}catch{}openCheckout(url,provider,popup)}catch(error){try{popup?.close()}catch{}setPaymentState('Продолжить',false);const message=error.name==='AbortError'?'Сервис оплаты не ответил. Повторите запрос — бот проверит предыдущую попытку':(error.message||'Не удалось создать оплату');paymentStatus(message,true);toast(message)}finally{clearTimeout(timer)}}
+  async function createCheckout(provider){if(paymentBusy)return;const popup=reserveCheckoutWindow(),loading=provider==='platega'?'Создаем оплату...':'Создаем счет...',intent=`${provider}:${state.plan}:${state.months}`;checkoutRequests[intent]||=requestId();setPaymentState(loading,true,provider);const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);try{const response=await fetch(cfg.apiUrl.replace(/\/$/,'')+'/v1/payments/create',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':tg?.initData||''},body:JSON.stringify({provider,plan:state.plan,period:state.months,quoted_total:displayQuote().total,request_id:checkoutRequests[intent]}),signal:controller.signal});const data=await response.json().catch(()=>({}));if(!response.ok){if(data.code==='PRICE_CHANGED')applySale(data);throw new Error(data.message||'Не удалось создать оплату')};const url=paymentUrl(data.payment_url,provider);if(!url)throw new Error('Платежная ссылка недоступна');delete checkoutRequests[intent];setPaymentState('Переходим к оплате...',true,provider);try{sessionStorage.setItem('wadeonix_pending_order',String(data.order_id||''))}catch{}openCheckout(url,provider,popup)}catch(error){try{popup?.close()}catch{}setPaymentState('Продолжить',false);const message=error.name==='AbortError'?'Сервис оплаты не ответил. Повторите запрос — бот проверит предыдущую попытку':(error.message||'Не удалось создать оплату');paymentStatus(message,true);toast(message)}finally{clearTimeout(timer)}}
   async function checkReturnedPayment(){if(paymentReturnChecked)return;let savedOrder='';try{savedOrder=sessionStorage.getItem('wadeonix_pending_order')}catch{}const query=new URLSearchParams(location.search),orderId=query.get('payment')||savedOrder;if(!orderId||!tg?.initData)return;paymentReturnChecked=true;toast('Проверяем оплату...');try{const response=await fetch(cfg.apiUrl.replace(/\/$/,'')+'/v1/payments/status',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':tg.initData},body:JSON.stringify({order_id:Number(orderId)})});const data=await response.json();if(response.ok&&data.paid){try{sessionStorage.removeItem('wadeonix_pending_order')}catch{}toast(`Оплата прошла${data.expires_at?' · до '+new Date(data.expires_at).toLocaleDateString('ru-RU'):''}`);await bootstrap()}else toast('Оплата пока не подтверждена')}catch{toast('Не удалось проверить оплату')}}
   const legal={
     privacy:`<div class="legal-copy">
@@ -145,4 +177,6 @@
   function safeArea(){const inset=tg?.safeAreaInset||{},content=tg?.contentSafeAreaInset||{};for(const edge of ['top','bottom','left','right'])document.documentElement.style.setProperty('--tg-safe-'+edge,((inset[edge]||0)+(content[edge]||0))+'px')}
   safeArea();tg?.onEvent?.('safeAreaChanged',safeArea);tg?.onEvent?.('contentSafeAreaChanged',safeArea);
   renderTools();nav(launchScreen());setTimeout(checkReturnedPayment,250);
+  refreshSale();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){renderPlans();refreshSale()}});
 })();

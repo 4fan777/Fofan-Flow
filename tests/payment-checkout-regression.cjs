@@ -9,7 +9,8 @@ function setup({failFirst=false,plategaUrl='https://payplatega.com/?id=fixture',
  const nodes={'#continue-plan':main,'#payment-cancel':cancel,'#payment-open':link,'#payment-status':status,'#payment-sheet':sheet};
  const buttons=['platega','crypto_pay'].map(provider=>({...node(),dataset:{paymentProvider:provider}}));
  const context={window:{crypto:undefined},tg:{initData:'test-session',openLink:u=>seen.web.push(u),openTelegramLink:u=>seen.telegram.push(u)},state:{plan,months},paymentBusy:false,checkoutRequests:{},cfg:{apiUrl:'https://test.invalid'},URL,AbortController,setTimeout,clearTimeout,Date,Math,
-  $:id=>nodes[id],$$:()=>buttons,planConfig:{unlimit:{lifetime:true}},purchasableMonths:[1,3,12],FM_QUOTE:()=>({total:1}),
+  $:id=>nodes[id],$$:()=>buttons,planConfig:{unlimit:{lifetime:true}},purchasableMonths:[1,3,12],FM_QUOTE:()=>({total:2990}),
+  displayQuote:()=>({total:plan==='unlimit'?2990:390}),
   open(){seen.opens++;return null;},toast(m){seen.errors.push(m);},sessionStorage:{setItem(){throw Error('Storage denied');}},
   fetch:async(_u,o)=>{const body=JSON.parse(o.body);seen.bodies.push(body);if(failFirst&&seen.bodies.length===1)throw TypeError('network');return{ok:true,json:async()=>({payment_url:body.provider==='platega'?plategaUrl:'https://t.me/CryptoBot?start=fixture',order_id:1})};}};
  vm.createContext(context);vm.runInContext(lines.join('\n'),context);return{context,seen,main,cancel,link,sheet,buttons};
@@ -32,6 +33,7 @@ test('Mini App opens Platega, offers the manual link, and reopens for Crypto Bot
  assert.deepEqual(h.seen.web,['https://payplatega.com/?id=fixture']);
  assert.equal(h.link.href,h.seen.web[0]);assert.equal(h.link.hidden,false);
  assert.equal(h.seen.bodies[0].plan,'unlimit');assert.equal(h.seen.bodies[0].period,0);
+ assert.equal(h.seen.bodies[0].quoted_total,2990);
  h.cancel.onclick();assert.equal(h.sheet.open,false);assert.equal(h.main.disabled,false);
  h.main.onclick();assert.equal(h.sheet.open,true);assert.equal(h.link.hidden,true);
  await h.buttons[1].onclick();
@@ -54,4 +56,16 @@ test('Ambiguous gateway errors preserve the checkout identity',async()=>{
   await h.context.createCheckout('platega');await h.context.createCheckout('platega');
   assert.equal(h.seen.bodies[0].request_id,h.seen.bodies[1].request_id);
  }
+});
+test('A changed price updates the offer but requires a new click',async()=>{
+ const h=setup();let calls=0;
+ h.context.applySale=d=>{assert.equal(d.sale.prices.basic[1],273);h.context.displayQuote=()=>({total:273});};
+ h.context.fetch=async(_u,o)=>{h.seen.bodies.push(JSON.parse(o.body));return ++calls===1
+  ?{ok:false,status:409,json:async()=>({code:'PRICE_CHANGED',message:'Цена обновилась',sale:{prices:{basic:{1:273}}}})}
+  :{ok:true,json:async()=>({payment_url:'https://pay.platega.io/pay/test',order_id:1})};};
+ await h.context.createCheckout('platega');
+ assert.equal(calls,1);assert.equal(h.seen.web.length,0);
+ await h.context.createCheckout('platega');
+ assert.deepEqual(h.seen.bodies.map(b=>b.quoted_total),[390,273]);
+ assert.equal(h.seen.bodies[0].request_id,h.seen.bodies[1].request_id);
 });

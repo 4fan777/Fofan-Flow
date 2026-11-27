@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#000000">
   <title>WadeOnix</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=black-friday-20261127">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
@@ -55,10 +55,11 @@
         <span id="plan-counter" class="plan-counter">1 / 3</span><div class="plan-stars" aria-hidden="true"></div>
         <img class="plan-logo" src="bot_avatar.jpg" alt="WadeOnix">
         <p id="plan-description"></p><h2 id="plan-name">Core</h2>
+        <div id="black-friday" class="black-friday" hidden>Чёрная пятница −30% · до 1 декабря, 00:00 МСК</div>
         <div class="plan-monthly"><strong id="card-monthly"></strong><span>в месяц</span></div>
         <div class="periods" id="periods" role="group" aria-label="Период подписки"><button class="active" data-months="1">1 месяц</button><button data-months="3">3 месяца</button><button data-months="12">Год</button></div>
       </article>
-      <div class="quote" aria-live="polite" aria-atomic="true"><div><small id="total-label">3 месяца · Итого</small><strong id="plan-total"></strong></div><div class="quote-monthly"><small>в месяц</small><strong id="quote-monthly"></strong><span id="plan-saving" class="saving"></span></div></div>
+      <div class="quote" aria-live="polite" aria-atomic="true"><div><small id="total-label">3 месяца · Итого</small><s id="regular-total" class="regular-total" hidden></s><strong id="plan-total"></strong></div><div class="quote-monthly"><small>в месяц</small><strong id="quote-monthly"></strong><span id="plan-saving" class="saving"></span></div></div>
       <button id="continue-plan" class="primary continue-button">Продолжить <span aria-hidden="true">›</span></button>
       <details class="plan-details"><summary><span>Что входит в тариф<small>Полный список возможностей выбранного тарифа</small></span><span aria-hidden="true">›</span></summary><ul id="plan-features"></ul><p data-i18n="oneAction">Одна завершённая операция в плагине = 1 действие.</p></details>
       <button id="trial-button" class="trial-link" type="button">Попробовать бесплатно · 3 дня <span aria-hidden="true">↗</span></button>
@@ -79,7 +80,7 @@
   <dialog id="payment-sheet" class="payment-sheet" aria-labelledby="payment-title">
     <div class="payment-sheet-handle" aria-hidden="true"></div>
     <h2 id="payment-title">Выберите способ оплаты</h2>
-    <p>Сумма будет рассчитана на сервере по выбранному тарифу.</p>
+    <p id="payment-quote-total"></p>
     <div class="payment-methods">
       <button type="button" data-payment-provider="platega"><span class="payment-method-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6 15h4"/></svg></span><span><strong>Карта / СБП</strong><small>Через Platega</small></span><b aria-hidden="true">›</b></button>
       <button type="button" data-payment-provider="crypto_pay"><span class="payment-method-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 7v10l8 5 8-5V7Z"/><path d="m8 10 4-2 4 2-4 6Z"/></svg></span><span><strong>Crypto Bot</strong><small>Оплата криптовалютой</small></span><b aria-hidden="true">›</b></button>
@@ -88,7 +89,7 @@
     <a id="payment-open" class="payment-open" href="#" target="_blank" rel="noopener noreferrer" hidden>Открыть страницу оплаты <span aria-hidden="true">›</span></a>
     <button id="payment-cancel" class="payment-cancel" type="button">Отмена</button>
   </dialog>
-  <script src="config.js?v=ultimate-20261110"></script><script src="pricing.js?v=ultimate-20261110"></script><script src="app.js?v=platega-form-20261126"></script>
+  <script src="config.js?v=ultimate-20261110"></script><script src="pricing.js?v=ultimate-20261110"></script><script src="app.js?v=black-friday-20261127"></script>
   <script type="module" src="device-pairing.js?v=owner-20261110-ui1"></script>
   <script type="module" src="profile-code.js?v=profile-20261110"></script>
 </body>
