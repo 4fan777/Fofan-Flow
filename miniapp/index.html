@@ -8,13 +8,15 @@
   <link rel="stylesheet" href="styles.css?v=black-friday-20261127">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
-<body>
+<body class="profile-pending">
+  <style>.profile-pending #screen-home,.profile-pending #screen-me{display:none!important}#profile-notice[hidden]{display:none}</style>
   <div class="ambient"></div>
   <main class="shell">
     <header class="topbar">
       <button class="brand" data-nav="home" aria-label="WadeOnix — личный кабинет"><img class="brand-mark" src="bot_avatar.jpg" alt=""><span>Wade<span class="brand-light">Onix</span></span></button>
-      <span id="connection" class="connection">ONLINE</span>
+      <span id="connection" class="connection">…</span>
     </header>
+    <aside id="profile-notice" class="status-card" role="status"><p id="profile-message">Загружаем профиль…</p><button id="profile-retry" type="button" class="text-btn" hidden>Повторить</button></aside>
 
     <section id="screen-home" class="screen active">
       <div class="hero">
@@ -89,7 +91,7 @@
     <a id="payment-open" class="payment-open" href="#" target="_blank" rel="noopener noreferrer" hidden>Открыть страницу оплаты <span aria-hidden="true">›</span></a>
     <button id="payment-cancel" class="payment-cancel" type="button">Отмена</button>
   </dialog>
-  <script src="config.js?v=ultimate-20261110"></script><script src="pricing.js?v=ultimate-20261110"></script><script src="app.js?v=black-friday-20261127-net"></script>
+  <script src="config.js?v=ultimate-20261110"></script><script src="pricing.js?v=ultimate-20261110"></script><script src="app.js?v=profile-retry-20261203"></script>
   <script type="module" src="device-pairing.js?v=owner-20261110-ui1"></script>
   <script type="module" src="profile-code.js?v=profile-20261110"></script>
 </body>
