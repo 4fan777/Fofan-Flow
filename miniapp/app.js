@@ -56,23 +56,35 @@
     const initData=tg?.initData||'';
     const notice=$('#profile-notice'),label=$('#profile-message'),retry=$('#profile-retry');
     let reopen=!initData;
+    const diagnostics=[];
+    let stage='SESSION';
     async function profileRequest(base){
       const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
-      try{return await fetch(base+'/v1/bootstrap',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':initData},body:'{}',cache:'no-store',redirect:'error',signal:ctl.signal})}finally{clearTimeout(timer)}
+      const route=base.includes('sslip.io')?'B':'A';
+      try{
+        const r=await fetch(base+'/v1/bootstrap',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':initData},body:'{}',cache:'no-store',redirect:'error',signal:ctl.signal});
+        let d;try{d=await r.json()}catch{diagnostics.push(route+'-'+r.status+'-FORMAT');return null}
+        diagnostics.push(route+'-'+r.status);
+        const authMessages=['Invalid Telegram session','Invalid Telegram signature','Telegram session expired','Invalid Telegram user'];
+        if(!r.ok&&authMessages.includes(d?.message)){reopen=true;stage='AUTH';throw Error('auth')}
+        if(!r.ok||!d?.user||!Object.prototype.hasOwnProperty.call(d,'subscription'))return null;
+        return d;
+      }catch(e){if(stage==='AUTH')throw e;diagnostics.push(route+'-'+(ctl.signal.aborted?'TIMEOUT':'NETWORK'));return null}
+      finally{clearTimeout(timer)}
     }
     retry.disabled=true;notice.hidden=false;label.textContent='Загружаем профиль…';
     try{
       if(reopen)throw Error('session');
-      let r;
-      try{r=await profileRequest(cfg.apiUrl.replace(/\/$/,''))}catch{}
-      if(!r||r.status>=500)r=await profileRequest('https://193-124-114-219.sslip.io/miniapp');
-      reopen=r.status===401||r.status===403;
-      if(!r.ok)throw Error('profile');
-      const d=await r.json();if(!d?.user||!Object.prototype.hasOwnProperty.call(d,'subscription'))throw Error('profile');
+      stage='ROUTES';
+      let d=await profileRequest(cfg.apiUrl.replace(/\/$/,''));
+      if(!d)d=await profileRequest('https://193-124-114-219.sslip.io/miniapp');
+      if(!d)throw Error('profile');
+      stage='DISPLAY';
       state.data=d;render();$('#connection').textContent='ONLINE';notice.hidden=true;document.body.classList.remove('profile-pending');
     }catch{
       state.data=null;document.body.classList.add('profile-pending');$('#connection').textContent='—';
       label.textContent=reopen?'Откройте «Тариф» заново в @WadeOnix_Bot, чтобы подтвердить вход.':'Не удалось загрузить профиль. Статус подписки пока неизвестен.';
+      label.textContent+=' Код: P4-'+stage+(diagnostics.length?' / '+diagnostics.join(', '):'');
       retry.hidden=false;
       if(!reopen&&autoRetry){autoRetry=false;retryTimer=setTimeout(bootstrap,1800)}
     }finally{retry.disabled=false}
