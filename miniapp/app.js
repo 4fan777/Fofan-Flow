@@ -56,11 +56,16 @@
     const initData=tg?.initData||'';
     const notice=$('#profile-notice'),label=$('#profile-message'),retry=$('#profile-retry');
     let reopen=!initData;
-    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
+    async function profileRequest(base){
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
+      try{return await fetch(base+'/v1/bootstrap',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':initData},body:'{}',cache:'no-store',redirect:'error',signal:ctl.signal})}finally{clearTimeout(timer)}
+    }
     retry.disabled=true;notice.hidden=false;label.textContent='Загружаем профиль…';
     try{
       if(reopen)throw Error('session');
-      const r=await fetch(cfg.apiUrl.replace(/\/$/,'')+'/v1/bootstrap',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':initData},body:'{}',cache:'no-store',signal:ctl.signal});
+      let r;
+      try{r=await profileRequest(cfg.apiUrl.replace(/\/$/,''))}catch{}
+      if(!r||r.status>=500)r=await profileRequest('https://193-124-114-219.sslip.io/miniapp');
       reopen=r.status===401||r.status===403;
       if(!r.ok)throw Error('profile');
       const d=await r.json();if(!d?.user||!Object.prototype.hasOwnProperty.call(d,'subscription'))throw Error('profile');
@@ -70,7 +75,7 @@
       label.textContent=reopen?'Откройте «Тариф» заново в @WadeOnix_Bot, чтобы подтвердить вход.':'Не удалось загрузить профиль. Статус подписки пока неизвестен.';
       retry.hidden=false;
       if(!reopen&&autoRetry){autoRetry=false;retryTimer=setTimeout(bootstrap,1800)}
-    }finally{clearTimeout(timer);retry.disabled=false}
+    }finally{retry.disabled=false}
   }
   async function selectLicense(key){const initData=tg?.initData||'';if(!initData)throw new Error('Откройте кабинет через Telegram');const r=await fetch(cfg.apiUrl.replace(/\/$/,'')+'/v1/select-license',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':initData},body:JSON.stringify({license_key:key})});const data=await r.json();if(!r.ok)throw new Error(data.message||'Не удалось подключить ключ');return data}
   function render(){const d=state.data,u=d.user||{},s=d.subscription,usage=d.usage||{};$('#first-name').textContent=u.first_name||'монтажёр';$('#profile-name').textContent=[u.first_name,u.last_name].filter(Boolean).join(' ')||'Wade';$('#profile-username').textContent=u.username?'@'+u.username:'Telegram';$('#avatar').textContent=(u.first_name||'WX').slice(0,2).toUpperCase();$('#plan-badge').textContent=s?.plan_name||'FREE';$('#expiry').textContent=s?.access_kind==='lifetime'?(state.lang==='ru'?'Бессрочно':'Lifetime'):s?.expires_at?new Date(s.expires_at).toLocaleDateString(state.lang==='ru'?'ru-RU':'en-US'):(state.lang==='ru'?'Без подписки':'No subscription');let lim=usage.limit===-1?'∞':(usage.limit||0);$('#usage-value').textContent=`${usage.used||0} / ${lim}`;let p=Math.min(100,usage.percent||0);$('#usage-percent').textContent=usage.limit===-1?'∞':p+'%';$('#usage-bar').style.width=p+'%';$('#usage-ring').style.background=`conic-gradient(var(--accent) ${p}%,var(--track) 0)`;$('#cycle-label').textContent=usage.cycle_ends_at?((state.lang==='ru'?'Обновится ':'Resets ')+new Date(usage.cycle_ends_at).toLocaleDateString()):(state.lang==='ru'?'Обновится после активации':'Starts after activation');$('#launches').textContent=d.activity?.launches_7d||0;const appVersion=d.app?.version||cfg.appVersion||'5.0.2';$('#version').textContent=appVersion;$('#download-meta').textContent=`v${appVersion} · Windows`;$('#license-key').textContent=s?.license_key||((state.lang==='ru')?'Нет активного ключа':'No active key');$('#referrals').textContent=(u.referrals||0)+' / 10';const trial=$('#trial-button');const available=d.trial_available!==false;trial.disabled=!available;trial.classList.toggle('trial-used',!available);trial.title=available?'Пробный период на 3 дня':'Пробный период уже использован';renderPlans();renderNews();}
