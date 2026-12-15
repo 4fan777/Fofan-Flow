@@ -1,6 +1,6 @@
 (() => {
   const cfg = window.FM_CONFIG || {};
-  const tg = window.Telegram?.WebApp;
+  const tg = window.wadeTelegram || window.Telegram?.WebApp;
   const state = { months: 1, plan: 'basic', tool: 'tools', data: null, lang: (tg?.initDataUnsafe?.user?.language_code || navigator.language || 'ru').toLowerCase().startsWith('ru') ? 'ru' : 'en' };
   const prices=globalThis.FM_PRICES||{};
   const planConfig=globalThis.FM_PLANS;
@@ -53,6 +53,7 @@
   $('#profile-retry').onclick=bootstrap;
   window.addEventListener('online',()=>{if(!state.data)bootstrap()});
   async function loadProfile(){
+    for(let i=0;i<20&&!tg?.initData;i++)await new Promise(resolve=>setTimeout(resolve,100));
     const initData=tg?.initData||'';
     const notice=$('#profile-notice'),label=$('#profile-message'),retry=$('#profile-retry');
     let reopen=!initData;
@@ -79,12 +80,14 @@
       let d=await profileRequest(cfg.apiUrl.replace(/\/$/,''));
       if(!d)d=await profileRequest('https://193-124-114-219.sslip.io/miniapp');
       if(!d)throw Error('profile');
+      window.wadeProfileViaGateway=diagnostics.at(-1)==='B-200';
       stage='DISPLAY';
       state.data=d;render();$('#connection').textContent='ONLINE';notice.hidden=true;document.body.classList.remove('profile-pending');
     }catch{
       state.data=null;document.body.classList.add('profile-pending');$('#connection').textContent='—';
       label.textContent=reopen?'Откройте «Тариф» заново в @WadeOnix_Bot, чтобы подтвердить вход.':'Не удалось загрузить профиль. Статус подписки пока неизвестен.';
-      label.textContent+=' Код: P4-'+stage+(diagnostics.length?' / '+diagnostics.join(', '):'');
+      if(stage==='SESSION')label.textContent='Telegram не передал данные входа. Закройте окно, откройте @WadeOnix_Bot и нажмите «Тариф» внутри Telegram, не в браузере.';
+      label.textContent+=' Код: P5-'+stage+(diagnostics.length?' / '+diagnostics.join(', '):'');
       retry.hidden=false;
       if(!reopen&&autoRetry){autoRetry=false;retryTimer=setTimeout(bootstrap,1800)}
     }finally{retry.disabled=false}

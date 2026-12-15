@@ -1,5 +1,16 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../miniapp/app.js'),'utf8');
+test('Telegram bridge preserves signed launch data without depending on the external SDK',()=>{
+ const bridge=fs.readFileSync(path.join(__dirname,'../miniapp/session.js'),'utf8');
+ const raw='user=%7B%22id%22%3A1%7D&auth_date=123&hash='+'a'.repeat(64);
+ for(const [hash,expected] of [['#tgWebAppData='+encodeURIComponent(raw),raw],['',''],['#tgWebAppData=unsigned','']]){
+  const window={};
+  vm.runInNewContext(bridge,{window,URLSearchParams,location:{hash}});
+  assert.equal(window.wadeTelegram.initData,expected);
+  window.Telegram={WebApp:{initData:'late-sdk'}};
+  assert.equal(window.wadeTelegram.initData,'late-sdk');
+ }
+});
 function setup({failFirst=false,plategaUrl='https://payplatega.com/?id=fixture',plan='basic',months=1}={}){
  const lines=source.split(/\r?\n/).filter(l=>/^\s*(?:async )?function (validSelection|openPaymentSheet|paymentUrl|requestId|paymentStatus|resetPaymentSheet|setPaymentState|reserveCheckoutWindow|openCheckout|createCheckout)\(/.test(l)||/^\s*\$\('#(?:continue-plan|payment-cancel|payment-sheet)'\)(?:\.onclick|\.addEventListener)|^\s*\$\$\('\[data-payment-provider\]'\)\.forEach\(button=>button.onclick/.test(l));
  const seen={opens:0,web:[],telegram:[],bodies:[],errors:[]};

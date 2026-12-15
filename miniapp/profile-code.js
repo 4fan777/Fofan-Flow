@@ -22,7 +22,8 @@ export function mountProfileCode({document,telegram,config,fetcher=fetch}){
   busy=true;generate.disabled=true;status.textContent='Создаём код…';controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);
   try{
    const origin=new URL(config.apiUrl);if(origin.protocol!=='https:'||origin.origin!==config.apiUrl)throw Error();
-   const response=await fetcher(origin.origin+'/v2/native/telegram/profile-code',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',headers:{'content-type':'application/json','x-telegram-init-data':telegram.initData},body:JSON.stringify({license_key:license}),signal:controller.signal});
+   const base=globalThis.wadeProfileViaGateway?'https://193-124-114-219.sslip.io/miniapp':origin.origin;
+   const response=await fetcher(base+'/v2/native/telegram/profile-code',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',headers:{'content-type':'application/json','x-telegram-init-data':telegram.initData},body:JSON.stringify({license_key:license}),signal:controller.signal});
    const text=await response.text();if(text.length>8192)throw Error();const data=JSON.parse(text);
    if(turn!==generation||license!==keyText()||document.hidden)return;
    if(!response.ok){status.textContent=response.status===409?'В плагине нажмите «Подключить компьютер», затем получите код здесь.':response.status===429?'Используйте уже полученный код или повторите через 30 секунд. Лимит попыток не сбрасывается.':response.status===403?'Сеанс Telegram истёк. Закройте и снова откройте Mini App.':'Не удалось получить код. Повторите попытку.';return;}
@@ -37,4 +38,4 @@ export function mountProfileCode({document,telegram,config,fetcher=fetch}){
  document.defaultView?.addEventListener('pagehide',()=>{clear();observer.disconnect();},{once:true});
  return {clear};
 }
-if(typeof window!=='undefined')mountProfileCode({document:window.document,telegram:window.Telegram?.WebApp,config:window.FM_CONFIG});
+if(typeof window!=='undefined')mountProfileCode({document:window.document,telegram:window.wadeTelegram||window.Telegram?.WebApp,config:window.FM_CONFIG});

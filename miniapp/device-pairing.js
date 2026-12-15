@@ -17,7 +17,7 @@ export function createApprovalSession({challengeId,post}){
 // Dormant until the matching server migration and desktop UI are released.
 // start_param is untrusted input: the server authenticates the actual owner.
 export async function mountPairing({document,config,telegram,fetcher=fetch}){
- const param=telegram?.initDataUnsafe?.start_param;
+ const param=telegram?.initDataUnsafe?.start_param || new URLSearchParams(telegram?.initData||'').get('start_param');
  if(typeof param!=='string'||! /^(pair|move)_[A-Za-z0-9_-]{43}$/.test(param)||!telegram?.initData)return;
  const transfer=param.startsWith('move_');
  if((transfer?config?.nativeTransferEnabled:config?.nativePairingEnabled)!==true)return;
@@ -67,4 +67,4 @@ export async function mountPairing({document,config,telegram,fetcher=fetch}){
  }catch{if(!closed)message.textContent='Запрос недоступен. Откройте новую ссылку из плагина через свой Telegram.'}
  return {close};
 }
-if(typeof window!=='undefined')mountPairing({document:window.document,config:window.FM_CONFIG,telegram:window.Telegram?.WebApp}).catch(()=>{});
+if(typeof window!=='undefined')mountPairing({document:window.document,config:window.FM_CONFIG,telegram:window.wadeTelegram||window.Telegram?.WebApp}).catch(()=>{});
