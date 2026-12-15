@@ -34,13 +34,49 @@
     if(remaining>0&&remaining<345600000)saleTimer=setTimeout(renderPlans,remaining+5);
     renderPlans();
   }
+  const paymentBackup='https://193-124-114-219.sslip.io/miniapp';
+  let paymentHint='';
+  async function probePaymentRoute(base, signal){
+    if(signal?.aborted)return false;
+    const ctl=new AbortController(),cancel=()=>ctl.abort();
+    const timer=setTimeout(cancel,2400);
+    signal?.addEventListener('abort',cancel,{once:true});
+    try{
+      const response=await fetch(base+'/health',{method:'POST',credentials:'omit',
+        cache:'no-store',redirect:'error',signal:ctl.signal});
+      return !ctl.signal.aborted&&response.ok&&(await response.json())?.ok===true;
+    }catch{return false}
+    finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);cancel()}
+  }
+  async function paymentFetch(operation, payload, signal){
+    if(operation!=='create'&&operation!=='status')throw new Error('Недоступная операция оплаты.');
+    const initData=tg?.initData;
+    if(!initData)throw new Error('Откройте Mini App заново из Telegram.');
+    const primary=cfg.apiUrl.replace(/\/$/,'');
+    const first=paymentHint||(window.wadeProfileViaGateway?paymentBackup:primary);
+    const second=first===primary?paymentBackup:primary;
+    let base='';
+    for(const candidate of [first,second]){
+      if(await probePaymentRoute(candidate,signal)){base=candidate;break}
+    }
+    if(!base||signal?.aborted)throw new Error('Не удалось связаться с оплатой. Попробуйте ещё раз.');
+    paymentHint=base;
+    try{
+      return await fetch(base+'/v1/payments/'+operation,{method:'POST',
+        credentials:'omit',cache:'no-store',redirect:'error',
+        headers:{'content-type':'application/json','x-telegram-init-data':initData},
+        body:JSON.stringify(payload),signal});
+    }catch{
+      // The service may already have the request. Do not send it again automatically.
+      paymentHint=base===primary?paymentBackup:primary;
+      throw new Error('Связь прервалась. Нажмите тот же способ оплаты ещё раз — проверим предыдущий запрос.');
+    }
+  }
   async function refreshSale(){
     if(!tg?.initData||refreshingSale)return;
     refreshingSale=true;
     try{
-      const response=await fetch(cfg.apiUrl.replace(/\/$/,'')+'/v1/payments/create',{method:'POST',
-        headers:{'content-type':'application/json','x-telegram-init-data':tg.initData},
-        body:JSON.stringify({quote_only:true}),signal:AbortSignal.timeout(8000)});
+      const response=await paymentFetch('create',{quote_only:true},AbortSignal.timeout(8000));
       if(response.ok)applySale(await response.json());
     }catch{}finally{refreshingSale=false}
   }
@@ -134,8 +170,8 @@
   function setPaymentState(text,busy,provider=''){paymentBusy=busy;const main=$('#continue-plan');main.disabled=busy;main.firstChild.textContent=text+' ';$$('[data-payment-provider]').forEach(button=>{button.disabled=busy;button.classList.toggle('loading',busy&&button.dataset.paymentProvider===provider)});$('#payment-cancel').disabled=busy;paymentStatus(text)}
   function reserveCheckoutWindow(){if(tg?.initData)return null;try{const popup=open('about:blank','wadeonix_checkout');if(!popup)return null;popup.document.title='WadeOnix · Оплата';popup.document.body.textContent='Создаем безопасную страницу оплаты...';popup.opener=null;return popup}catch{return null}}
   function openCheckout(url,provider,popup){const link=$('#payment-open');link.href=url;link.hidden=false;link.onclick=()=>{paymentStatus('Переходим к оплате...');tg?.HapticFeedback?.selectionChanged()};let sent=false;try{if(popup&&!popup.closed){popup.location.replace(url);sent=true}else if(provider==='crypto_pay'&&(url.startsWith('https://t.me/')||url.startsWith('https://telegram.me/'))&&tg?.openTelegramLink){tg.openTelegramLink(url);sent=true}else if(tg?.openLink){tg.openLink(url,{try_instant_view:false});sent=true}else{sent=Boolean(open(url,'_blank','noopener,noreferrer'))}}catch{}paymentBusy=false;$$('[data-payment-provider]').forEach(button=>button.classList.remove('loading'));$('#payment-cancel').disabled=false;paymentStatus(sent?'Если страница не открылась, нажмите кнопку ниже':'Нажмите кнопку ниже, чтобы открыть оплату',!sent);return sent}
-  async function createCheckout(provider){if(paymentBusy)return;const popup=reserveCheckoutWindow(),loading=provider==='platega'?'Создаем оплату...':'Создаем счет...',intent=`${provider}:${state.plan}:${state.months}`;checkoutRequests[intent]||=requestId();setPaymentState(loading,true,provider);const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);try{const response=await fetch(cfg.apiUrl.replace(/\/$/,'')+'/v1/payments/create',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':tg?.initData||''},body:JSON.stringify({provider,plan:state.plan,period:state.months,quoted_total:displayQuote().total,request_id:checkoutRequests[intent]}),signal:controller.signal});const data=await response.json().catch(()=>({}));if(!response.ok){if(data.code==='PRICE_CHANGED')applySale(data);throw new Error(data.message||'Не удалось создать оплату')};const url=paymentUrl(data.payment_url,provider);if(!url)throw new Error('Платежная ссылка недоступна');delete checkoutRequests[intent];setPaymentState('Переходим к оплате...',true,provider);try{sessionStorage.setItem('wadeonix_pending_order',String(data.order_id||''))}catch{}openCheckout(url,provider,popup)}catch(error){try{popup?.close()}catch{}setPaymentState('Продолжить',false);const message=error.name==='AbortError'?'Сервис оплаты не ответил. Повторите запрос — бот проверит предыдущую попытку':(error.message||'Не удалось создать оплату');paymentStatus(message,true);toast(message)}finally{clearTimeout(timer)}}
-  async function checkReturnedPayment(){if(paymentReturnChecked)return;let savedOrder='';try{savedOrder=sessionStorage.getItem('wadeonix_pending_order')}catch{}const query=new URLSearchParams(location.search),orderId=query.get('payment')||savedOrder;if(!orderId||!tg?.initData)return;paymentReturnChecked=true;toast('Проверяем оплату...');try{const response=await fetch(cfg.apiUrl.replace(/\/$/,'')+'/v1/payments/status',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':tg.initData},body:JSON.stringify({order_id:Number(orderId)})});const data=await response.json();if(response.ok&&data.paid){try{sessionStorage.removeItem('wadeonix_pending_order')}catch{}toast(`Оплата прошла${data.expires_at?' · до '+new Date(data.expires_at).toLocaleDateString('ru-RU'):''}`);await bootstrap()}else toast('Оплата пока не подтверждена')}catch{toast('Не удалось проверить оплату')}}
+  async function createCheckout(provider){if(paymentBusy)return;const popup=reserveCheckoutWindow(),loading=provider==='platega'?'Создаем оплату...':'Создаем счет...',intent=`${provider}:${state.plan}:${state.months}`;checkoutRequests[intent]||=requestId();setPaymentState(loading,true,provider);const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);try{const response=await paymentFetch('create',{provider,plan:state.plan,period:state.months,quoted_total:displayQuote().total,request_id:checkoutRequests[intent]},controller.signal);const data=await response.json().catch(()=>({}));if(!response.ok){if(data.code==='PRICE_CHANGED')applySale(data);throw new Error(data.message||'Не удалось создать оплату')};const url=paymentUrl(data.payment_url,provider);if(!url)throw new Error('Платежная ссылка недоступна');delete checkoutRequests[intent];setPaymentState('Переходим к оплате...',true,provider);try{sessionStorage.setItem('wadeonix_pending_order',String(data.order_id||''))}catch{}openCheckout(url,provider,popup)}catch(error){try{popup?.close()}catch{}setPaymentState('Продолжить',false);const message=error.name==='AbortError'?'Сервис оплаты не ответил. Повторите запрос — бот проверит предыдущую попытку':(error.message||'Не удалось создать оплату');paymentStatus(message,true);toast(message)}finally{clearTimeout(timer)}}
+  async function checkReturnedPayment(){if(paymentReturnChecked)return;let savedOrder='';try{savedOrder=sessionStorage.getItem('wadeonix_pending_order')}catch{}const query=new URLSearchParams(location.search),orderId=query.get('payment')||savedOrder;if(!orderId||!tg?.initData)return;paymentReturnChecked=true;toast('Проверяем оплату...');try{const response=await paymentFetch('status',{order_id:Number(orderId)},AbortSignal.timeout(20000));const data=await response.json();if(response.ok&&data.paid){try{sessionStorage.removeItem('wadeonix_pending_order')}catch{}toast(`Оплата прошла${data.expires_at?' · до '+new Date(data.expires_at).toLocaleDateString('ru-RU'):''}`);await bootstrap()}else toast('Оплата пока не подтверждена')}catch{paymentReturnChecked=false;toast('Не удалось проверить оплату')}}
   const legal={
     privacy:`<div class="legal-copy">
       <h2>Политика конфиденциальности</h2>
