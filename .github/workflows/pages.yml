@@ -2,7 +2,7 @@ name: Deploy Mini App to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['miniapp/**', 'tests/payment-checkout-regression.cjs', 'tests/payment-handoff.test.mjs', 'tests/pricing.test.mjs', '.github/workflows/pages.yml']
+    paths: ['miniapp/**', 'tests/payment-checkout-regression.cjs', 'tests/payment-handoff.test.mjs', 'tests/pricing.test.mjs', 'tests/license-selection-routing.test.cjs', 'tests/account-computers.test.cjs', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,7 +26,7 @@ jobs:
       - name: Check Mini App checkout before publishing
         run: |
           node --check miniapp/app.js
-          node --test tests/payment-checkout-regression.cjs tests/payment-handoff.test.mjs tests/pricing.test.mjs tests/license-selection-routing.test.cjs
+          node --test tests/payment-checkout-regression.cjs tests/payment-handoff.test.mjs tests/pricing.test.mjs tests/license-selection-routing.test.cjs tests/account-computers.test.cjs
   deploy:
     needs: verify-checkout
     environment:

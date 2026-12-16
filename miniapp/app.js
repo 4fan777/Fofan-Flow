@@ -81,14 +81,19 @@
     }catch{}finally{refreshingSale=false}
   }
   function demo(){return {user:{first_name:'Wade',username:'4fan777',referrals:0,referral_link:'https://t.me/'+(cfg.botUsername||'bot')+'?start=ref_demo'},subscription:null,usage:{used:0,limit:0,percent:0,cycle_ends_at:null},activity:{launches_7d:0},app:{version:cfg.appVersion||'5.0.2',windows_url:cfg.windowsDownloadUrl||''},trial_available:true,plans:[{code:'basic',name:'Core',monthly_price:490,token_limit:350,devices:1,features:['Все функции WADEONIX','350 действий в неделю','1 устройство']},{code:'pro',name:'Pro',monthly_price:780,token_limit:350,devices:1,features:['Всё из Core','Premium Projects','Приоритетная поддержка']},{code:'unlimit',name:'Ultimate',monthly_price:1750,token_limit:-1,devices:2,features:['Всё из Pro','Безлимит действий','2 устройства','WADEONIX Essentials Pack']}],news:[{title:'WADEONIX Mini App',body:'Личный кабинет готовится к запуску.',published_at:new Date().toISOString()}]}}
-  let profileLoad,retryTimer=0,autoRetry=true;
-  function bootstrap(){
-    clearTimeout(retryTimer);if(!profileLoad)profileLoad=loadProfile().finally(()=>{profileLoad=null});
+  let profileLoad,retryTimer=0,autoRetry=true,profileLicense='';
+  function bootstrap(selection){
+    clearTimeout(retryTimer);
+    if(typeof selection==='string'){
+      if(profileLoad)return profileLoad.then(()=>bootstrap(selection));
+      profileLicense=selection;
+    }
+    if(!profileLoad)profileLoad=loadProfile(profileLicense).finally(()=>{profileLoad=null});
     return profileLoad;
   }
   $('#profile-retry').onclick=bootstrap;
   window.addEventListener('online',()=>{if(!state.data)bootstrap()});
-  async function loadProfile(){
+  async function loadProfile(selection){
     for(let i=0;i<20&&!tg?.initData;i++)await new Promise(resolve=>setTimeout(resolve,100));
     const initData=tg?.initData||'';
     const notice=$('#profile-notice'),label=$('#profile-message'),retry=$('#profile-retry');
@@ -99,7 +104,7 @@
       const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
       const route=base.includes('sslip.io')?'B':'A';
       try{
-        const r=await fetch(base+'/v1/bootstrap',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':initData},body:'{}',cache:'no-store',redirect:'error',signal:ctl.signal});
+        const r=await fetch(base+'/v1/bootstrap',{method:'POST',headers:{'content-type':'application/json','x-telegram-init-data':initData},body:JSON.stringify(selection?{subscription_id:selection}:{}),cache:'no-store',redirect:'error',signal:ctl.signal});
         let d;try{d=await r.json()}catch{diagnostics.push(route+'-'+r.status+'-FORMAT');return null}
         diagnostics.push(route+'-'+r.status);
         const authMessages=['Invalid Telegram session','Invalid Telegram signature','Telegram session expired','Invalid Telegram user'];
@@ -118,7 +123,8 @@
       if(!d)throw Error('profile');
       window.wadeProfileViaGateway=diagnostics.at(-1)==='B-200';
       stage='DISPLAY';
-      state.data=d;render();$('#connection').textContent='ONLINE';notice.hidden=true;document.body.classList.remove('profile-pending');
+      state.data=d;render();renderAccountComputers(d);$('#connection').textContent='ONLINE';notice.hidden=true;document.body.classList.remove('profile-pending');
+      return true;
     }catch{
       state.data=null;document.body.classList.add('profile-pending');$('#connection').textContent='—';
       label.textContent=reopen?'Откройте «Тариф» заново в @WadeOnix_Bot, чтобы подтвердить вход.':'Не удалось загрузить профиль. Статус подписки пока неизвестен.';
@@ -126,8 +132,34 @@
       label.textContent+=' Код: P5-'+stage+(diagnostics.length?' / '+diagnostics.join(', '):'');
       retry.hidden=false;
       if(!reopen&&autoRetry){autoRetry=false;retryTimer=setTimeout(bootstrap,1800)}
+      return false;
     }finally{retry.disabled=false}
   }
+  const accountChoice=$('#account-license-choice');
+  let accountChoiceBusy=false;
+  function renderAccountComputers(profile){
+    const box=$('#account-computers'),summary=profile.computers;
+    if(!summary||!Array.isArray(profile.licenses)||!profile.licenses.length){box.hidden=true;return;}
+    box.hidden=false;
+    $('#account-computer-count').textContent=`Подключено компьютеров: ${summary.connected} из ${summary.limit}`;
+    accountChoice.replaceChildren();
+    for(const license of profile.licenses){
+      const option=document.createElement('option');option.value=license.id;
+      option.textContent=`${license.plan_name}${license.access_kind==='lifetime'?' навсегда':''}${license.suffix?' · …'+license.suffix:''} · ${license.connected?'подключён':'не подключён'}`;
+      accountChoice.append(option);
+    }
+    accountChoice.value=profile.subscription?.id||'';
+    accountChoice.disabled=accountChoiceBusy||profile.licenses.length<2;
+    $('#account-licenses-more').hidden=!profile.licenses_truncated;
+  }
+  accountChoice.onchange=async()=>{
+    const id=accountChoice.value;
+    if(accountChoiceBusy||!state.data?.licenses?.some(license=>license.id===id))return;
+    accountChoiceBusy=true;accountChoice.disabled=true;
+    try{
+      if(await bootstrap(id)&&state.data.subscription?.id!==id)toast('Этот ключ больше не активен.');
+    }finally{accountChoiceBusy=false;if(state.data)renderAccountComputers(state.data);}
+  };
   async function selectLicense(key){
     const initData=tg?.initData||'';
     if(!initData)throw new Error('Откройте кабинет через Telegram');
@@ -241,7 +273,7 @@
     </div>`
   };
   document.addEventListener('click',e=>{const n=e.target.closest('[data-nav]');if(n)nav(n.dataset.nav);const m=e.target.closest('[data-modal]');if(m){$('#modal-body').innerHTML=legal[m.dataset.modal];$('#modal').showModal()}});$$('#periods [data-months]').forEach(b=>b.onclick=()=>{$$('#periods button').forEach(x=>x.classList.remove('active'));b.classList.add('active');state.months=+b.dataset.months;renderPlans()});$('#trial-button').onclick=()=>{if(state.data?.trial_available===false){toast('Пробный период уже использован');return}const url=`https://t.me/${cfg.botUsername||'WadeOnix_Bot'}?start=trial_3d`;tg?.openTelegramLink?tg.openTelegramLink(url):open(url,'_blank','noopener');toast('Бот выдаст ключ и синхронизирует его с кабинетом')};$('#copy-key').onclick=()=>navigator.clipboard.writeText(state.data?.subscription?.license_key||'').then(()=>toast('Скопировано'));$('#copy-ref').onclick=()=>navigator.clipboard.writeText(state.data?.user?.referral_link||'').then(()=>toast('Ссылка скопирована'));$('#download-win').onclick=()=>{const u=state.data?.app?.windows_url||cfg.windowsDownloadUrl;if(u)tg?.openLink?tg.openLink(u):open(u,'_blank','noopener');else toast('Ссылка на установщик пока не опубликована')};$('#support-link').href='https://t.me/'+(cfg.supportUsername||'itsWade');$('#modal-close').onclick=()=>$('#modal').close();$$('[data-i18n]').forEach(x=>x.textContent=tr(x.dataset.i18n));const tl=cfg.tributeLinks||{};if(tl.basic&&tl.pro&&tl.unlimit){const per=$('#periods');if(per)per.style.display='none'}
-  const keyForm=$('#key-form'),keyInput=$('#new-license-key'),saveKey=$('#save-key');$('#change-key').onclick=()=>{keyForm.hidden=false;keyInput.focus()};$('#cancel-key').onclick=()=>{keyForm.hidden=true;keyInput.value=''};keyForm.onsubmit=async e=>{e.preventDefault();const key=keyInput.value.trim().toUpperCase();if(key.length<8){toast('Введите полный ключ');return}saveKey.disabled=true;saveKey.textContent='Проверяю…';try{await selectLicense(key);await bootstrap();keyForm.hidden=true;keyInput.value='';toast('Ключ подключён, статистика обновлена')}catch(err){toast(err.message||'Ошибка ключа')}finally{saveKey.disabled=false;saveKey.textContent='Подключить'}};renderTelegramAvatar();tg?.ready();tg?.expand();tg?.setHeaderColor?.('#000000');tg?.setBackgroundColor?.('#000000');bootstrap();
+  const keyForm=$('#key-form'),keyInput=$('#new-license-key'),saveKey=$('#save-key');$('#change-key').onclick=()=>{keyForm.hidden=false;keyInput.focus()};$('#cancel-key').onclick=()=>{keyForm.hidden=true;keyInput.value=''};keyForm.onsubmit=async e=>{e.preventDefault();const key=keyInput.value.trim().toUpperCase();if(key.length<8){toast('Введите полный ключ');return}saveKey.disabled=true;saveKey.textContent='Проверяю…';try{await selectLicense(key);const loaded=await bootstrap('');keyForm.hidden=true;keyInput.value='';toast(loaded&&state.data.subscription?.license_key===key?'Ключ выбран, статистика обновлена':'Ключ сохранён. Обновите профиль, чтобы увидеть его.')}catch(err){toast(err.message||'Ошибка ключа')}finally{saveKey.disabled=false;saveKey.textContent='Подключить'}};renderTelegramAvatar();tg?.ready();tg?.expand();tg?.setHeaderColor?.('#000000');tg?.setBackgroundColor?.('#000000');bootstrap();
   const toolGroups={
     tools:{label:'Инструменты',title:'Обработка',items:[['scissors','Убрать паузы','Вырезает тишину на таймлайне'],['caption','Субтитры','Распознаёт речь и создаёт субтитры'],['ban','Цензура','Находит мат и запикивает его'],['music','Маркеры по битам','Ставит маркеры в ритм музыки'],['sliders','Шумодав','Очищает звук от фонового шума']]},
     record:{label:'Запись',title:'Записывай',items:[['mic','Запись голоса','Записывайте озвучку для своего проекта'],['music','На таймлайн','Добавляйте готовую запись в проект']]},
